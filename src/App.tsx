@@ -20,6 +20,7 @@ function App() {
   const [data, setData] = useState<DistanceData[]>([])
   const [statusText, setStatusText] = useState<string>('確認中')
   const [awaySince, setAwaySince] = useState<string | null>(null)
+  const [showAllHistory, setShowAllHistory] = useState<boolean>(false)
   const [permission, setPermission] = useState<NotificationPermission>(
     typeof Notification !== 'undefined' ? Notification.permission : 'default'
   )
@@ -60,7 +61,7 @@ function App() {
 
   async function getData() {
     const response = await fetch(
-      supabaseUrl + '?select=*&order=id.desc&limit=10',
+      supabaseUrl + '?select=*&order=id.desc',
       {
         headers: {
           apikey: supabaseKey
@@ -117,6 +118,7 @@ function App() {
   }, [])
 
   const latestItem = data[0]
+  const displayedData = showAllHistory ? data : data.slice(0, 10)
 
   return (
     <div>
@@ -127,6 +129,9 @@ function App() {
         <button onClick={requestNotificationPermission}>
           通知を許可する（現在: {permission}）
         </button>
+        <button onClick={() => setShowAllHistory((prev) => !prev)}>
+          {showAllHistory ? '直近10件に戻す' : `全履歴を見る（全${data.length}件）`}
+        </button>
       </div>
 
       <p>現在の状態: <strong>{statusText}</strong></p>
@@ -135,6 +140,9 @@ function App() {
       </p>
       <p>
         離れた日時: <strong>{awaySince ? new Date(awaySince).toLocaleString() : 'なし'}</strong>
+      </p>
+      <p>
+        表示件数: <strong>{displayedData.length} / {data.length} 件</strong>
       </p>
 
       <table>
@@ -147,7 +155,7 @@ function App() {
         </thead>
 
         <tbody>
-          {data.map((item) => (
+          {displayedData.map((item) => (
             <tr key={item.id}>
               <td>{item.id}</td>
               <td>{new Date(item.created_at).toLocaleString()}</td>
