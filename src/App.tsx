@@ -1,4 +1,3 @@
-
 import { useState, useEffect, useRef } from 'react'
 import './App.css'
 
@@ -15,6 +14,8 @@ type DistanceData = {
   distance: number
 }
 
+type AlertPhase = 'none' | 'away' | 'near'
+
 function App() {
   const [data, setData] = useState<DistanceData[]>([])
   const [statusText, setStatusText] = useState<string>('確認中')
@@ -23,8 +24,8 @@ function App() {
     typeof Notification !== 'undefined' ? Notification.permission : 'default'
   )
 
-  const wasAwayRef = useRef<boolean>(false)
-  const lastNotifiedIdRef = useRef<number | null>(null)
+  const phaseRef = useRef<AlertPhase>('none')
+  const lastNotifiedKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -40,17 +41,14 @@ function App() {
     setPermission(result)
   }
 
-  async function showNearLocalNotification(item: DistanceData) {
+  async function sendLocalNotification(title: string, body: string, key: string) {
     if (typeof Notification === 'undefined') return
     if (Notification.permission !== 'granted') return
-    if (lastNotifiedIdRef.current === item.id) return
+    if (lastNotifiedKeyRef.current === key) return
 
-    lastNotifiedIdRef.current = item.id
+    lastNotifiedKeyRef.current = key
 
-    const title = '大事なものセンサー：近くに反応あり'
-    const options: NotificationOptions = {
-      body: `距離が ${item.distance} m まで近づきました（${new Date(item.created_at).toLocaleTimeString()}）`
-    }
+    const options: NotificationOptions = { body }
 
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.ready
@@ -75,17 +73,30 @@ function App() {
 
     if (json.length > 0) {
       const latest = json[0]
+      const timeLabel = new Date(latest.created_at).toLocaleTimeString()
 
       if (latest.distance > AWAY_THRESHOLD_M) {
-        wasAwayRef.current = true
         setAwaySince((prev) => prev ?? latest.created_at)
         setStatusText('離れました（要確認）')
+
+        if (phaseRef.current !== 'away') {
+          phaseRef.current = 'away'
+          await sendLocalNotification(
+            '大事なものセンサー：離れました',
+            `距離が ${latest.distance} m になりました（${timeLabel}）`,
+            `away-${latest.id}`
+          )
+        }
       } else if (latest.distance <= NEAR_THRESHOLD_M) {
-        if (wasAwayRef.current) {
-          wasAwayRef.current = false
+        if (phaseRef.current === 'away') {
+          phaseRef.current = 'near'
           setAwaySince(null)
           setStatusText('近づきました（探索圏内）')
-          await showNearLocalNotification(latest)
+          await sendLocalNotification(
+            '大事なものセンサー：近くに反応あり',
+            `距離が ${latest.distance} m まで近づきました（${timeLabel}）`,
+            `near-${latest.id}`
+          )
         } else {
           setStatusText('定位置付近')
         }
